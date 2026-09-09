@@ -534,154 +534,160 @@ function M.enter_type_enclosing(user_opts)
   start_session(user_opts)
 end
 
+----
+--- Commands registered on every OCaml buffer.
+---@class ocaml.Command
+---@field name string             the command name
+---@field run fun(opts: table, user_opts: ocaml.config.OCamlConfig)
+---@field nargs (integer|string)? number of arguments passed to the command, see `nvim_buf_create_user_command`, default is 0
+---@field keymap string?          see `user_opts.keymaps`; requires `desc`
+---@field desc string?            shown by `:command` and on the keymap
+
+--- The list of predefined commands
+---@type ocaml.Command[]
+local commands = {
+  {
+    name = "OCamlJumpPrevHole",
+    run = function()
+      M.jump_to_hole("prev")
+    end,
+    keymap = "jump_prev_hole",
+    desc = "Jump to the previous hole",
+  },
+  {
+    name = "OCamlJumpNextHole",
+    run = function()
+      M.jump_to_hole("next")
+    end,
+    keymap = "jump_next_hole",
+    desc = "Jump to the next hole",
+  },
+  {
+    name = "OCamlConstruct",
+    run = function()
+      M.construct()
+    end,
+    keymap = "construct",
+    desc = "Open a list of valid substitutions to fill the hole",
+  },
+  {
+    name = "OCamlJump",
+    run = function(opts)
+      M.jump(opts.args)
+    end,
+    nargs = "?",
+    keymap = "jump",
+    desc = "Open a list of valid jump from this location",
+  },
+  {
+    name = "OCamlPhrasePrev",
+    run = function()
+      M.phrase("prev")
+    end,
+    keymap = "phrase_prev",
+    desc = "Jump to the beginning of the previous phrase",
+  },
+  {
+    name = "OCamlPhraseNext",
+    run = function()
+      M.phrase("next")
+    end,
+    keymap = "phrase_next",
+    desc = "Jump to the beginning of the next phrase",
+  },
+  {
+    name = "OCamlInferIntf",
+    run = function()
+      M.infer_intf()
+    end,
+    keymap = "infer",
+    desc = "Infer the interface of the associated implementation file",
+  },
+  {
+    name = "OCamlSwitchIntfImpl",
+    run = function()
+      M.switch_file()
+    end,
+    keymap = "switch_ml_mli",
+    desc = "Switch between `.ml` and `.mli` file",
+  },
+  {
+    name = "OCamlFindIdentifierDefinition",
+    run = function(opts)
+      M.find_identifier_def(opts.args)
+    end,
+    nargs = 1,
+  },
+  {
+    name = "OCamlFindIdentifierDeclaration",
+    run = function(opts)
+      M.find_identifier_decl(opts.args)
+    end,
+    nargs = 1,
+  },
+  {
+    name = "OCamlDocumentIdentifier",
+    run = function(opts)
+      M.document_identifier(opts.args)
+    end,
+    nargs = 1,
+  },
+  {
+    name = "OCamlSearchDeclaration",
+    run = function(opts)
+      M.search_declaration(opts.args)
+    end,
+    nargs = 1,
+  },
+  {
+    name = "OCamlSearchDefinition",
+    run = function(opts)
+      M.search_definition(opts.args)
+    end,
+    nargs = 1,
+  },
+  {
+    name = "OCamlTypeExpression",
+    run = function(opts)
+      M.type_expression(opts.args)
+    end,
+    nargs = 1,
+  },
+  {
+    name = "OCamlTypeEnclosing",
+    run = function(_, user_opts)
+      M.enter_type_enclosing(user_opts)
+    end,
+    keymap = "type_enclosing",
+    desc = "Display the type under the cursor and start a `type enclosing session`",
+  },
+}
+
 --- Initialize the OCaml plugin
 ---@param user_config ocaml.config.OCamlConfig|?
 function M.setup(user_config)
   local user_opts = config.build(user_config)
   client_name = user_opts.params.client
 
+  -- Commands and keymaps are created per buffer: they only make sense where an
+  -- OCaml server can answer, and a global keymap would shadow whatever the user
+  -- has bound to the same key in every other filetype.
   api.nvim_create_autocmd("FileType", {
+    group = api.nvim_create_augroup("ocaml.nvim", { clear = true }),
     pattern = { "ocaml", "ocaml.interface" },
-    callback = function()
-      vim.api.nvim_create_user_command("OCamlJumpPrevHole", function()
-        M.jump_to_hole("prev")
-      end, {})
+    callback = function(ev)
+      for _, command in ipairs(commands) do
+        api.nvim_buf_create_user_command(ev.buf, command.name, function(opts)
+          command.run(opts, user_opts)
+        end, { nargs = command.nargs or 0, desc = command.desc })
 
-      if user_opts.keymaps.jump_prev_hole ~= nil then
-        vim.keymap.set(
-          "n",
-          user_opts.keymaps.jump_prev_hole,
-          "<CMD>OCamlJumpPrevHole<CR>",
-          { desc = "OCaml: Jump to the previous hole" }
-        )
-      end
-
-      vim.api.nvim_create_user_command("OCamlJumpNextHole", function()
-        M.jump_to_hole("next")
-      end, {})
-
-      if user_opts.keymaps.jump_next_hole ~= nil then
-        vim.keymap.set(
-          "n",
-          user_opts.keymaps.jump_next_hole,
-          "<CMD>OCamlJumpNextHole<CR>",
-          { desc = "OCaml: Jump to the next hole" }
-        )
-      end
-
-      vim.api.nvim_create_user_command("OCamlConstruct", function()
-        M.construct()
-      end, {})
-
-      if user_opts.keymaps.construct ~= nil then
-        vim.keymap.set(
-          "n",
-          user_opts.keymaps.construct,
-          "<CMD>OCamlConstruct<CR>",
-          { desc = "OCaml: Open a list of valid substitutions to fill the hole" }
-        )
-      end
-
-      vim.api.nvim_create_user_command("OCamlJump", function(opts)
-        M.jump(opts.args)
-      end, { nargs = "?" })
-
-      if user_opts.keymaps.jump ~= nil then
-        vim.keymap.set(
-          "n",
-          user_opts.keymaps.jump,
-          "<CMD>OCamlJump<CR>",
-          { desc = "OCaml: Open a list of valid jump from this location" }
-        )
-      end
-
-      vim.api.nvim_create_user_command("OCamlPhrasePrev", function()
-        M.phrase("prev")
-      end, {})
-
-      if user_opts.keymaps.phrase_prev ~= nil then
-        vim.keymap.set(
-          "n",
-          user_opts.keymaps.phrase_prev,
-          "<CMD>OCamlPhrasePrev<CR>",
-          { desc = "OCaml: Jump to the beginning of the previous phrase" }
-        )
-      end
-
-      vim.api.nvim_create_user_command("OCamlPhraseNext", function()
-        M.phrase("next")
-      end, {})
-
-      if user_opts.keymaps.phrase_next ~= nil then
-        vim.keymap.set(
-          "n",
-          user_opts.keymaps.phrase_next,
-          "<CMD>OCamlPhraseNext<CR>",
-          { desc = "OCaml: Jump to the beginning of the next phrase" }
-        )
-      end
-
-      vim.api.nvim_create_user_command("OCamlInferIntf", function()
-        M.infer_intf()
-      end, {})
-
-      if user_opts.keymaps.infer ~= nil then
-        vim.keymap.set(
-          "n",
-          user_opts.keymaps.infer,
-          "<CMD>OCamlInferIntf<CR>",
-          { desc = "OCaml: Infer the interface of the associated implementation file" }
-        )
-      end
-
-      vim.api.nvim_create_user_command("OCamlSwitchIntfImpl", function()
-        M.switch_file()
-      end, {})
-
-      if user_opts.keymaps.switch_ml_mli ~= nil then
-        vim.keymap.set(
-          "n",
-          user_opts.keymaps.switch_ml_mli,
-          "<CMD>OCamlSwitchIntfImpl<CR>",
-          { desc = "OCaml: Switch between `.ml` and `.mli` file" }
-        )
-      end
-
-      vim.api.nvim_create_user_command("OCamlFindIdentifierDefinition", function(opts)
-        M.find_identifier_def(opts.args)
-      end, { nargs = 1 })
-
-      vim.api.nvim_create_user_command("OCamlFindIdentifierDeclaration", function(opts)
-        M.find_identifier_decl(opts.args)
-      end, { nargs = 1 })
-
-      vim.api.nvim_create_user_command("OCamlDocumentIdentifier", function(opts)
-        M.document_identifier(opts.args)
-      end, { nargs = 1 })
-
-      vim.api.nvim_create_user_command("OCamlSearchDeclaration", function(opts)
-        M.search_declaration(opts.args)
-      end, { nargs = 1 })
-
-      vim.api.nvim_create_user_command("OCamlSearchDefinition", function(opts)
-        M.search_definition(opts.args)
-      end, { nargs = 1 })
-
-      api.nvim_create_user_command("OCamlTypeExpression", function(opts)
-        M.type_expression(opts.args)
-      end, { nargs = 1 })
-
-      api.nvim_create_user_command("OCamlTypeEnclosing", function()
-        M.enter_type_enclosing(user_opts)
-      end, {})
-
-      if user_opts.keymaps.type_enclosing ~= nil then
-        vim.keymap.set(
-          "n",
-          user_opts.keymaps.type_enclosing,
-          "<CMD>OCamlTypeEnclosing<CR>",
-          { desc = "OCaml: Display the type under the cursor and start a `type enclosing session`" }
-        )
+        local lhs = command.keymap and user_opts.keymaps[command.keymap]
+        if lhs ~= nil then
+          vim.keymap.set("n", lhs, ("<CMD>%s<CR>"):format(command.name), {
+            buffer = ev.buf,
+            desc = "OCaml: " .. command.desc,
+          })
+        end
       end
     end,
   })
