@@ -1,6 +1,8 @@
 unrealeased
 -----------
 
+- Fix errors in type enclosing when the server returns no result
+  [#36](https://github.com/tarides/ocaml.nvim/pull/36)
 - Fix the default binding for `OCamlInferIntf`
   [#35](https://github.com/tarides/ocaml.nvim/pull/35)
 - Use `<localleader>` instead of `<leader>` in default keybindings

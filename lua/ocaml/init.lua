@@ -373,13 +373,18 @@ function M.grow_enclosing()
   if enclosings == nil then
     return
   end
+  local next_index
   if index >= #enclosings then
-    index = 1
+    next_index = 1
   else
-    index = index + 1
+    next_index = index + 1
   end
-  local at = enclosings[index]
+  local at = enclosings[next_index]
   local res = M.type_enclosing(at, 0, verbosity)
+  if not res then
+    return
+  end
+  index = next_index
   type = res.type
   M.display_type(enclosings[index])
 end
@@ -388,13 +393,18 @@ function M.shrink_enclosing()
   if enclosings == nil then
     return
   end
+  local next_index
   if index == 1 then
-    index = #enclosings
+    next_index = #enclosings
   else
-    index = index - 1
+    next_index = index - 1
   end
-  local at = enclosings[index]
+  local at = enclosings[next_index]
   local res = M.type_enclosing(at, 0, verbosity)
+  if not res then
+    return
+  end
+  index = next_index
   type = res.type
   M.display_type(enclosings[index])
 end
@@ -406,6 +416,9 @@ function M.increase_verbosity()
   local at = enclosings[index]
   local pretype = type
   local res = M.type_enclosing(at, 0, verbosity + 1)
+  if not res then
+    return
+  end
   if pretype == res.type then
     return
   end
@@ -419,8 +432,11 @@ function M.decrease_verbosity()
     return
   end
   local at = enclosings[index]
+  local res = M.type_enclosing(at, 0, verbosity - 1)
+  if not res then
+    return
+  end
   verbosity = verbosity - 1
-  local res = M.type_enclosing(at, 0, verbosity)
   type = res.type
   M.display_type(enclosings[index])
 end
@@ -528,7 +544,9 @@ function M.display_type(range)
   else
     print(type)
   end
-  ui.highlight_range(0, namespace, range, "Search")
+  if range then
+    ui.highlight_range(0, namespace, range, "Search")
+  end
 end
 
 --- Start an interactive type enclosing session
@@ -537,6 +555,10 @@ function M.enter_type_enclosing(user_opts)
   local row, col = table.unpack(api.nvim_win_get_cursor(0))
   local at = { line = row - 1, character = col }
   local result = M.type_enclosing(at, 0, verbosity)
+  if not result or not result.enclosings or #result.enclosings == 0 then
+    vim.notify("No type enclosing found.", vim.log.levels.WARN)
+    return
+  end
   type = result.type
   enclosings = result.enclosings
   index = 1
