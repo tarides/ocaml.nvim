@@ -369,60 +369,44 @@ local index = 1
 local verbosity = 0
 local type = nil
 
-function M.grow_enclosing()
+--- Step the session, state is left untouched if the request fails.
+local function step_enclosing(index_delta, verbosity_delta)
   if enclosings == nil then
     return
   end
-  if index >= #enclosings then
-    index = 1
-  else
-    index = index + 1
+  local next_index = (index - 1 + index_delta) % #enclosings + 1
+  local next_verbosity = verbosity + verbosity_delta
+  if next_verbosity < 0 then
+    return
   end
-  local at = enclosings[index]
-  local res = M.type_enclosing(at, 0, verbosity)
+  local at = enclosings[next_index]
+  local res = M.type_enclosing(at, 0, next_verbosity)
+  if not res then
+    return
+  end
+  if verbosity_delta > 0 and res.type == type then
+    return
+  end
+  index = next_index
+  verbosity = next_verbosity
   type = res.type
   M.display_type(enclosings[index])
+end
+
+function M.grow_enclosing()
+  step_enclosing(1, 0)
 end
 
 function M.shrink_enclosing()
-  if enclosings == nil then
-    return
-  end
-  if index == 1 then
-    index = #enclosings
-  else
-    index = index - 1
-  end
-  local at = enclosings[index]
-  local res = M.type_enclosing(at, 0, verbosity)
-  type = res.type
-  M.display_type(enclosings[index])
+  step_enclosing(-1, 0)
 end
 
 function M.increase_verbosity()
-  if enclosings == nil then
-    return
-  end
-  local at = enclosings[index]
-  local pretype = type
-  local res = M.type_enclosing(at, 0, verbosity + 1)
-  if pretype == res.type then
-    return
-  end
-  verbosity = verbosity + 1
-  type = res.type
-  M.display_type(enclosings[index])
+  step_enclosing(0, 1)
 end
 
 function M.decrease_verbosity()
-  if enclosings == nil or verbosity == 0 then
-    return
-  end
-  local at = enclosings[index]
-  verbosity = verbosity - 1
-  local res = M.type_enclosing(at, 0, verbosity)
-  type = res.type
-  M.display_type(enclosings[index])
+  step_enclosing(0, -1)
 end
 
 --- Starts a type enclosing session and register keys
@@ -528,7 +512,9 @@ function M.display_type(range)
   else
     print(type)
   end
-  ui.highlight_range(0, namespace, range, "Search")
+  if range then
+    ui.highlight_range(0, namespace, range, "Search")
+  end
 end
 
 --- Start an interactive type enclosing session
@@ -537,6 +523,10 @@ function M.enter_type_enclosing(user_opts)
   local row, col = table.unpack(api.nvim_win_get_cursor(0))
   local at = { line = row - 1, character = col }
   local result = M.type_enclosing(at, 0, verbosity)
+  if not result or not result.enclosings or #result.enclosings == 0 then
+    vim.notify("No type enclosing found.", vim.log.levels.WARN)
+    return
+  end
   type = result.type
   enclosings = result.enclosings
   index = 1
