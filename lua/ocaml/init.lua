@@ -540,8 +540,8 @@ end
 ---@field name string             the command name
 ---@field run fun(opts: table, user_opts: ocaml.config.OCamlConfig)
 ---@field nargs (integer|string)? number of arguments passed to the command, see `nvim_buf_create_user_command`, default is 0
----@field keymap string?          see `user_opts.keymaps`; requires `desc`
----@field desc string?            shown by `:command` and on the keymap
+---@field keymap string?          see `user_opts.keymaps`
+---@field desc string?            shown by `:command` and on the keymap, default is `name`
 
 --- The list of predefined commands
 ---@type ocaml.Command[]
@@ -617,6 +617,7 @@ local commands = {
       M.find_identifier_def(opts.args)
     end,
     nargs = 1,
+    desc = "Open the definition of an identifier",
   },
   {
     name = "OCamlFindIdentifierDeclaration",
@@ -624,6 +625,7 @@ local commands = {
       M.find_identifier_decl(opts.args)
     end,
     nargs = 1,
+    desc = "Open the declaration of an identifier",
   },
   {
     name = "OCamlDocumentIdentifier",
@@ -631,6 +633,7 @@ local commands = {
       M.document_identifier(opts.args)
     end,
     nargs = 1,
+    desc = "Display the documentation of an identifier",
   },
   {
     name = "OCamlSearchDeclaration",
@@ -638,6 +641,7 @@ local commands = {
       M.search_declaration(opts.args)
     end,
     nargs = 1,
+    desc = "Search values by type and open the declaration of the chosen one",
   },
   {
     name = "OCamlSearchDefinition",
@@ -645,6 +649,7 @@ local commands = {
       M.search_definition(opts.args)
     end,
     nargs = 1,
+    desc = "Search values by type and open the definition of the chosen one",
   },
   {
     name = "OCamlTypeExpression",
@@ -652,6 +657,7 @@ local commands = {
       M.type_expression(opts.args)
     end,
     nargs = 1,
+    desc = "Display the type of an expression",
   },
   {
     name = "OCamlTypeEnclosing",
@@ -677,15 +683,18 @@ function M.setup(user_config)
     pattern = { "ocaml", "ocaml.interface" },
     callback = function(ev)
       for _, command in ipairs(commands) do
+        local desc = command.desc or command.name
         api.nvim_buf_create_user_command(ev.buf, command.name, function(opts)
           command.run(opts, user_opts)
-        end, { nargs = command.nargs or 0, desc = command.desc })
+        end, { nargs = command.nargs or 0, desc = desc })
 
-        local lhs = command.keymap and user_opts.keymaps[command.keymap]
-        if lhs ~= nil then
-          vim.keymap.set("n", lhs, ("<CMD>%s<CR>"):format(command.name), {
+        -- A keymap left out of the configuration, or set to `false` or "",
+        -- is not mapped.
+        local keymap = command.keymap and user_opts.keymaps[command.keymap]
+        if keymap and keymap ~= "" then
+          vim.keymap.set("n", keymap, ("<CMD>%s<CR>"):format(command.name), {
             buffer = ev.buf,
-            desc = "OCaml: " .. command.desc,
+            desc = "OCaml: " .. desc,
           })
         end
       end
